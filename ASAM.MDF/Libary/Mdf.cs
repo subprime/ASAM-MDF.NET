@@ -58,7 +58,7 @@ namespace ASAM.MDF.Libary
             IDBlock = new IdentificationBlock(this);
 
             if (IDBlock.Version >= 400)
-                throw new NotSupportedException($"MDF version {IDBlock.Version} is not supported by this reader.");
+                throw new NotSupportedException($"MDF version {IDBlock.Version} is not supported by this reader. Use MdfFile.Open or V4.Mdf4 for MDF 4 files.");
 
             Encoding = GetEncoding(IDBlock.CodePage);
 

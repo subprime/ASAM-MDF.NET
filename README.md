@@ -9,6 +9,19 @@ Targets `netstandard2.0` and `net8.0`.
 
 ## Supported
 
+### MDF 4.x (`ASAM.MDF.Libary.V4`)
+
+* Blocks: ID, HD, TX, MD, FH, DG, CG, CN, CC, SI, AT (incl. compressed embedded data), EV
+* Data: DT, DL, HL, DZ (deflate and transposition + deflate), sorted and unsorted data groups
+  (record ID size 1, 2, 4, 8), VLSD channels (SD blocks or VLSD channel groups), invalidation bits,
+  virtual master channels, unfinalized files (read until end of data)
+* Data types: unsigned/signed integers (LE/BE, any bit offset), IEEE floats, Latin-1/UTF-8/UTF-16 strings, byte arrays
+* Conversions: 1:1, linear, rational, algebraic, value to value (with/without interpolation),
+  value range to value, value to text, value range to text, text to value, text to text, bitfield text table
+* Not supported: compositions (CA arrays, structures), MLSD channels, complex numbers, 4.2 DV/DI column storage
+
+### MDF 2.x / 3.x
+
 * MDF 2.x / 3.x block structure: ID, HD, TX, PR, DG, CG, CN, CC, CE, CD, TR, SR
 * Little and big endian files, code pages (via `System.Text.Encoding.CodePages`)
 * Reading sample data: sorted and unsorted data blocks, bit fields, all integer and IEEE float types, strings, byte arrays
@@ -19,7 +32,7 @@ Targets `netstandard2.0` and `net8.0`.
 ```csharp
 using ASAM.MDF.Libary;
 
-using var file = MdfFile.Open("recording.mdf");
+using var file = MdfFile.Open("recording.mf4");   // detects MDF 3 or MDF 4
 foreach (var channel in file.Channels)
 {
     double[] time = channel.ReadTime();      // master channel of the same group

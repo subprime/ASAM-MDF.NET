@@ -12,7 +12,6 @@ namespace ASAM.MDF.Libary.Data
         private readonly int m_ByteOffset;
         private readonly int m_BitShift;
         private readonly int m_Bits;
-        private readonly int m_ByteCount;
         private readonly bool m_LittleEndian;
         private readonly SignalType m_Type;
         private readonly Encoding m_Encoding;
@@ -23,7 +22,6 @@ namespace ASAM.MDF.Libary.Data
             m_ByteOffset = (int)(bitOffset / 8);
             m_BitShift = (int)(bitOffset % 8);
             m_Bits = channel.NumberOfBits;
-            m_ByteCount = (m_BitShift + m_Bits + 7) / 8;
             m_Type = channel.SignalType;
             m_Encoding = channel.Mdf.Encoding;
 
@@ -89,13 +87,7 @@ namespace ASAM.MDF.Libary.Data
         public double DecodeDouble(byte[] record)
         {
             if (IsFloat)
-            {
-                byte[] bytes = Slice(record, m_Bits / 8);
-                if (m_Bits == 32)
-                    return BitConverter.ToSingle(bytes, 0);
-                return BitConverter.ToDouble(bytes, 0);
-            }
-
+                return BitExtractor.Float(record, m_ByteOffset, m_BitShift, m_Bits, m_LittleEndian);
             if (IsSigned)
                 return DecodeSigned(record);
             if (IsInteger)
@@ -126,44 +118,12 @@ namespace ASAM.MDF.Libary.Data
 
         public ulong DecodeUnsigned(byte[] record)
         {
-            CheckRange(record, m_ByteOffset, m_ByteCount);
-
-            // Assemble up to 9 bytes (bit shift + 64 bits) into a 128 bit value represented by two ulongs.
-            ulong low = 0, high = 0;
-            for (int i = 0; i < m_ByteCount; i++)
-            {
-                byte b = m_LittleEndian ? record[m_ByteOffset + i] : record[m_ByteOffset + m_ByteCount - 1 - i];
-                if (i < 8)
-                    low |= (ulong)b << (8 * i);
-                else
-                    high |= (ulong)b << (8 * (i - 8));
-            }
-
-            ulong value = m_BitShift == 0 ? low : (low >> m_BitShift) | (high << (64 - m_BitShift));
-            if (m_Bits < 64)
-                value &= (1UL << m_Bits) - 1;
-            return value;
+            return BitExtractor.Unsigned(record, m_ByteOffset, m_BitShift, m_Bits, m_LittleEndian);
         }
 
         public long DecodeSigned(byte[] record)
         {
-            ulong value = DecodeUnsigned(record);
-            if (m_Bits < 64 && (value & (1UL << (m_Bits - 1))) != 0)
-                value |= ulong.MaxValue << m_Bits;
-            return (long)value;
-        }
-
-        private byte[] Slice(byte[] record, int length)
-        {
-            if (m_BitShift != 0)
-                throw new NotSupportedException("Floating point values must be byte aligned.");
-            CheckRange(record, m_ByteOffset, length);
-
-            var bytes = new byte[length];
-            Buffer.BlockCopy(record, m_ByteOffset, bytes, 0, length);
-            if (m_LittleEndian != BitConverter.IsLittleEndian)
-                Array.Reverse(bytes);
-            return bytes;
+            return BitExtractor.Signed(record, m_ByteOffset, m_BitShift, m_Bits, m_LittleEndian);
         }
 
         private static void CheckRange(byte[] record, int offset, int length)

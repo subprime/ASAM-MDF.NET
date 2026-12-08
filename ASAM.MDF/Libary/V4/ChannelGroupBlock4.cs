@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+
+namespace ASAM.MDF.Libary.V4
+{
+    /// <summary>CGBLOCK of MDF 4.x.</summary>
+    public class ChannelGroupBlock4 : Block4
+    {
+        internal long NextAddress => Link(0);
+
+        public DataGroupBlock4 DataGroup { get; private set; }
+        public ReadOnlyCollection<ChannelBlock4> Channels { get; private set; }
+        public string AcquisitionName { get; private set; }
+        public SourceInformationBlock4 AcquisitionSource { get; private set; }
+        public string Comment { get; private set; }
+
+        public ulong RecordId { get; private set; }
+        public ulong CycleCount { get; private set; }
+        public ushort Flags { get; private set; }
+        public char PathSeparator { get; private set; }
+
+        /// <summary>Number of data bytes of a record (without record ID and invalidation bytes).</summary>
+        public uint DataBytes { get; private set; }
+        public uint InvalidationBytes { get; private set; }
+
+        /// <summary>True for a variable length signal data (VLSD) channel group (flags bit 0).</summary>
+        public bool IsVlsd => (Flags & 1) != 0;
+
+        /// <summary>Total size of a record without record ID.</summary>
+        public int RecordSize => (int)(DataBytes + InvalidationBytes);
+
+        /// <summary>The master channel of this group, or null.</summary>
+        public ChannelBlock4 MasterChannel => Channels.FirstOrDefault(c => c.IsMaster);
+
+        public ChannelGroupBlock4(Mdf4 mdf, long address, DataGroupBlock4 dataGroup)
+            : base(mdf, address, "CG")
+        {
+            DataGroup = dataGroup;
+            RecordId = Body.UInt64(0);
+            CycleCount = Body.UInt64(8);
+            Flags = Body.UInt16(16);
+            PathSeparator = (char)Body.UInt16(18);
+            DataBytes = Body.UInt32(24);
+            InvalidationBytes = Body.UInt32(28);
+
+            AcquisitionName = mdf.ReadText(Link(2));
+            if (Link(3) != 0)
+                AcquisitionSource = new SourceInformationBlock4(mdf, Link(3));
+            Comment = mdf.ReadText(Link(5));
+
+            Channels = mdf.ReadChain(Link(1), a => new ChannelBlock4(mdf, a, this), b => b.NextAddress).AsReadOnly();
+        }
+
+        /// <summary>
+        /// Reads all records of this group. For normal groups each record contains data and
+        /// invalidation bytes (without record ID); for VLSD groups the variable length values.
+        /// </summary>
+        public IEnumerable<byte[]> ReadRecords()
+        {
+            return Data.RecordReader4.ReadRecords(this);
+        }
+    }
+}
