@@ -303,3 +303,5 @@ __pycache__/
 
 # OpenCover UI analysis results
 OpenCover/
+# Downloaded real measurement data (tools/sample-data/fetch.sh)
+/sample-data/

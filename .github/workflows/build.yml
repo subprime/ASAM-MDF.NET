@@ -16,3 +16,23 @@ jobs:
       - run: dotnet restore ASAM.MDF.sln
       - run: dotnet build ASAM.MDF.sln -c Release --no-restore
       - run: dotnet test ASAM.MDF.sln -c Release --no-build --verbosity normal
+
+  real-data:
+    # Validation against public real measurement files (MDF 3.10, CANape MDF 4.10, CANedge MDF 4.11).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/cache@v4
+        with:
+          path: sample-data
+          key: sample-data-${{ hashFiles('tools/sample-data/fetch.sh') }}
+      - run: tools/sample-data/fetch.sh sample-data
+      - name: Real-data tests (must not be skipped)
+        run: |
+          dotnet test ASAM.MDF.sln -c Release --filter "FullyQualifiedName~ASAM.MDF.Tests.RealData" --logger "trx;LogFileName=real.trx" --results-directory tr
+          ! grep -q 'outcome="NotExecuted"' tr/*.trx
+        env:
+          MDF_SAMPLE_DATA: ${{ github.workspace }}/sample-data
