@@ -1,10 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-
 namespace ASAM.MDF.Libary
 {
+    /// <summary>
+    /// A block that is part of a linked list of blocks of the same type.
+    /// </summary>
     public interface INext<T>
         where T : INext<T>
     {

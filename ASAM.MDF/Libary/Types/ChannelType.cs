@@ -1,9 +1,8 @@
-﻿
 namespace ASAM.MDF.Libary.Types
 {
-    public enum ChannelType
+    public enum ChannelType : ushort
     {
-        Data,
-        Time,
+        Data = 0,
+        Time = 1,
     }
 }

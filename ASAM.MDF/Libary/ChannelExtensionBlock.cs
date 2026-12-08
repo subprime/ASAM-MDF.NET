@@ -1,8 +1,12 @@
-﻿using System;
-using System.Text;
+using System;
+using ASAM.MDF.Libary.IO;
+using ASAM.MDF.Libary.Types;
 
 namespace ASAM.MDF.Libary
 {
+    /// <summary>
+    /// CEBLOCK: additional information about the data source of a channel.
+    /// </summary>
     public class ChannelExtensionBlock : Block
     {
         public ExtensionType Type { get; private set; }
@@ -10,24 +14,14 @@ namespace ASAM.MDF.Libary
         public VectorCanBlockSupplement VectorCanBlockSupplement { get; private set; }
 
         public ChannelExtensionBlock(Mdf mdf)
-          : base(mdf)
+          : base(mdf, "CE")
         {
-          byte[] data = new byte[Size - 4];
-          int read = Mdf.Data.Read(data, 0, data.Length);
+            Type = (ExtensionType)Body.UInt16(0);
 
-          if (read != data.Length)
-            throw new FormatException();
-
-          Type = (ExtensionType)BitConverter.ToUInt16(data, 0);
-
-          if (Type == ExtensionType.DIM)
-          {
-            DimBlockSupplement = new DimBlockSupplement(mdf);
-          }
-          else if (Type == ExtensionType.VectorCAN)
-          {
-            VectorCanBlockSupplement = new VectorCanBlockSupplement(mdf);
-          }
+            if (Type == ExtensionType.DIM)
+                DimBlockSupplement = new DimBlockSupplement(this);
+            else if (Type == ExtensionType.VectorCAN)
+                VectorCanBlockSupplement = new VectorCanBlockSupplement(this);
         }
     }
 }

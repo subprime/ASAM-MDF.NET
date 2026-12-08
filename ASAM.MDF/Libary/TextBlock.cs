@@ -1,48 +1,34 @@
-﻿using System;
-using System.Text;
+using System;
 
 namespace ASAM.MDF.Libary
 {
+    /// <summary>
+    /// TXBLOCK: a variable length, zero terminated text.
+    /// </summary>
     public class TextBlock : Block
     {
         private string m_Text;
+
         public string Text
         {
-            get
-            {
-                return m_Text;
-            }
-            set
-            {
-                SetStringValue(ref m_Text, value, ushort.MaxValue - 4);
-            }
+            get { return m_Text; }
+            set { SetStringValue(ref m_Text, value, ushort.MaxValue - 4); }
         }
-        
+
         public static implicit operator string(TextBlock textBlock)
         {
-            if (textBlock == null)
-                return null;
-
-            return textBlock.Text;
-        }
-        public static implicit operator TextBlock(string text)
-        {
-            if (text == null)
-                return null;
-
-			return text;
+            return textBlock?.Text;
         }
 
         public TextBlock(Mdf mdf)
-            : base(mdf)
+            : base(mdf, "TX")
         {
-            byte[] data = new byte[Size - 4];
-            int read = Mdf.Data.Read(data, 0, data.Length);
+            m_Text = ReadString(0, Body.Length);
+        }
 
-            if (read != data.Length)
-                throw new FormatException();
-
-            m_Text = Encoding.GetEncoding(Mdf.IDBlock.CodePage).GetString(data, 0, data.Length);
+        public override string ToString()
+        {
+            return m_Text;
         }
     }
 }

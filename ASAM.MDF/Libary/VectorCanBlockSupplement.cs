@@ -1,27 +1,21 @@
-﻿using System;
-using System.Text;
-
 namespace ASAM.MDF.Libary
 {
-  public class VectorCanBlockSupplement
-  {
-    public UInt32 IdentifierOfCanMessage;
-    public UInt32 IndexOfCanChannel;
-    public string NameOfMessage;
-    public string NameOfSender;
-    
-    public VectorCanBlockSupplement(Mdf mdf)
+    /// <summary>
+    /// Supplement of a <see cref="ChannelExtensionBlock"/> for Vector CAN sources.
+    /// </summary>
+    public class VectorCanBlockSupplement
     {
-      byte[] data = new byte[80];
-      int read = mdf.Data.Read(data, 0, data.Length);
+        public uint IdentifierOfCanMessage { get; private set; }
+        public uint IndexOfCanChannel { get; private set; }
+        public string NameOfMessage { get; private set; }
+        public string NameOfSender { get; private set; }
 
-      if (read != data.Length)
-        throw new FormatException();
-
-      IdentifierOfCanMessage = BitConverter.ToUInt32(data, 0);
-      IndexOfCanChannel = BitConverter.ToUInt32(data, 4);
-      NameOfMessage = Encoding.GetEncoding(mdf.IDBlock.CodePage).GetString(data, 8, 36);
-      NameOfSender = Encoding.GetEncoding(mdf.IDBlock.CodePage).GetString(data, 44, 36);
+        internal VectorCanBlockSupplement(ChannelExtensionBlock block)
+        {
+            IdentifierOfCanMessage = block.Body.UInt32(2);
+            IndexOfCanChannel = block.Body.UInt32(6);
+            NameOfMessage = block.ReadString(10, 36);
+            NameOfSender = block.ReadString(46, 36);
+        }
     }
-  }
 }
