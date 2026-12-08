@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 
 namespace ASAM.MDF.Libary.V4
@@ -44,6 +45,15 @@ namespace ASAM.MDF.Libary.V4
         internal long NextAddress => Link(0);
 
         public ChannelGroupBlock4 ChannelGroup { get; private set; }
+
+        /// <summary>The structure channel this channel is a member of, or null.</summary>
+        public ChannelBlock4 Parent { get; private set; }
+
+        /// <summary>Members of a structure channel (CN composition), e.g. "CAN_DataFrame.ID".</summary>
+        public ReadOnlyCollection<ChannelBlock4> Components { get; private set; }
+
+        /// <summary>Address of a CABLOCK (channel array) composition, or 0. Arrays are not decoded.</summary>
+        public long ArrayAddress { get; private set; }
         public string Name { get; private set; }
         public SourceInformationBlock4 Source { get; private set; }
         public ChannelConversionBlock4 Conversion { get; private set; }
@@ -77,12 +87,13 @@ namespace ASAM.MDF.Libary.V4
 
         public string Unit => m_Unit ?? Conversion?.Unit ?? string.Empty;
 
-        public long SampleCount => (long)ChannelGroup.CycleCount;
+        public long SampleCount => ChannelGroup.SampleCount;
 
-        public ChannelBlock4(Mdf4 mdf, long address, ChannelGroupBlock4 channelGroup)
+        public ChannelBlock4(Mdf4 mdf, long address, ChannelGroupBlock4 channelGroup, ChannelBlock4 parent = null)
             : base(mdf, address, "CN")
         {
             ChannelGroup = channelGroup;
+            Parent = parent;
 
             ChannelType = (ChannelType4)Body.Byte(0);
             SyncType = Body.Byte(1);
@@ -108,6 +119,16 @@ namespace ASAM.MDF.Libary.V4
                 Conversion = new ChannelConversionBlock4(mdf, Link(4));
             m_Unit = mdf.ReadText(Link(6));
             Comment = mdf.ReadText(Link(7));
+
+            Components = new ReadOnlyCollection<ChannelBlock4>(new List<ChannelBlock4>());
+            long composition = Link(1);
+            if (composition != 0)
+            {
+                if (mdf.PeekIdentifier(composition) == "CN")
+                    Components = mdf.ReadChain(composition, a => new ChannelBlock4(mdf, a, channelGroup, this), b => b.NextAddress).AsReadOnly();
+                else
+                    ArrayAddress = composition;
+            }
         }
 
         private Data.ChannelDecoder4 CreateDecoder() => new Data.ChannelDecoder4(this);

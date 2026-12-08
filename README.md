@@ -14,11 +14,15 @@ Targets `netstandard2.0` and `net8.0`.
 * Blocks: ID, HD, TX, MD, FH, DG, CG, CN, CC, SI, AT (incl. compressed embedded data), EV
 * Data: DT, DL, HL, DZ (deflate and transposition + deflate), sorted and unsorted data groups
   (record ID size 1, 2, 4, 8), VLSD channels (SD blocks or VLSD channel groups), invalidation bits,
-  virtual master channels, unfinalized files (read until end of data)
+  virtual master channels, structure channels (CN composition, e.g. `CAN_DataFrame.ID` of bus
+  logging files; members are listed in `Channels`), unfinalized files ("UnFinMF": records are
+  counted and read until the end of data, an open last DT block and a partially written last
+  record are tolerated)
 * Data types: unsigned/signed integers (LE/BE, any bit offset), IEEE floats, Latin-1/UTF-8/UTF-16 strings, byte arrays
 * Conversions: 1:1, linear, rational, algebraic, value to value (with/without interpolation),
   value range to value, value to text, value range to text, text to value, text to text, bitfield text table
-* Not supported: compositions (CA arrays, structures), MLSD channels, complex numbers, 4.2 DV/DI column storage
+* Verified against real CAN/LIN bus logging files of the CSS Electronics CANedge (MDF 4.11, finalized and unfinalized)
+* Not supported: channel arrays (CA), MLSD channels, complex numbers, 4.2 DV/DI column storage
 
 ### MDF 2.x / 3.x
 
