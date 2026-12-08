@@ -123,6 +123,19 @@ namespace ASAM.MDF.Tests.Builders
             return AddBlock("CC", w);
         }
 
+        /// <summary>Helper to write a list of doubles as conversion parameters.</summary>
+        public sealed class ParamWriter
+        {
+            public BlockWriter Writer { get; }
+
+            public ParamWriter(Mdf3Builder builder, double[] values)
+            {
+                Writer = builder.W();
+                foreach (var v in values)
+                    Writer.F64(v);
+            }
+        }
+
         /// <summary>Writes the HD block and returns the complete file.</summary>
         public byte[] Build(uint firstDataGroup = 0, ushort numDataGroups = 0, uint fileComment = 0, uint program = 0,
             string date = "24:12:2020", string time = "13:14:15", string author = "Author",

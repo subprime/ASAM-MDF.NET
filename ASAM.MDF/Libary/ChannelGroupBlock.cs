@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using ASAM.MDF.Libary.Data;
+using ASAM.MDF.Libary.Types;
 
 namespace ASAM.MDF.Libary
 {
@@ -33,6 +37,21 @@ namespace ASAM.MDF.Libary
         public ushort RecordSize { get; private set; }
         public uint NumRecords { get; private set; }
         public SampleReductionCollection SampleReductions { get; private set; }
+
+        /// <summary>The master (time) channel of this group, or null.</summary>
+        public ChannelBlock MasterChannel
+        {
+            get { return Channels.FirstOrDefault(c => c.Type == ChannelType.Time); }
+        }
+
+        /// <summary>
+        /// Reads all data records of this group (without record IDs). Requires the group to be
+        /// read through its <see cref="DataGroup"/>.
+        /// </summary>
+        public IEnumerable<byte[]> ReadRecords()
+        {
+            return RecordReader.ReadRecords(this);
+        }
 
         public ChannelGroupBlock(Mdf mdf)
             : this(mdf, null)
