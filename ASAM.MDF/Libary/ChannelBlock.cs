@@ -1,100 +1,117 @@
-﻿using System;
-using System.Text;
+using System;
+using ASAM.MDF.Libary.Types;
 
 namespace ASAM.MDF.Libary
 {
+    /// <summary>
+    /// CNBLOCK: describes one signal stored in the records of the parent channel group.
+    /// </summary>
     public class ChannelBlock : Block, INext<ChannelBlock>
     {
         private ChannelBlock m_Next;
+        private readonly uint m_ptrNextChannelBlock;
+
         public ChannelBlock Next
         {
-          get
-          {
-            if (m_Next == null && m_ptrNextChannelBlock != 0)
+            get
             {
-              Mdf.Data.Position = m_ptrNextChannelBlock;
-              m_Next = new ChannelBlock(Mdf);
-            }
+                if (m_Next == null && m_ptrNextChannelBlock != 0)
+                    m_Next = Mdf.ReadLink(m_ptrNextChannelBlock, m => new ChannelBlock(m, ChannelGroup));
 
-            return m_Next;
-          }
+                return m_Next;
+            }
         }
+
+        /// <summary>The parent channel group (null if the block was read standalone).</summary>
+        public ChannelGroupBlock ChannelGroup { get; private set; }
 
         public ChannelConversionBlock ChannelConversion { get; private set; }
         public ChannelExtensionBlock SourceDepending { get; private set; }
         public ChannelDependencyBlock Dependency { get; private set; }
         public TextBlock Comment { get; private set; }
         public ChannelType Type { get; private set; }
+
+        /// <summary>Short signal name (max. 31 characters). See <see cref="Name"/>.</summary>
         public string SignalName { get; private set; }
         public string SignalDescription { get; private set; }
-        public UInt16 BitOffset { get; private set; }
-        public UInt16 NumberOfBits { get; private set; }
+
+        /// <summary>Start offset in bits of the signal value within the record (0-65535).</summary>
+        public ushort BitOffset { get; private set; }
+        public ushort NumberOfBits { get; private set; }
         public SignalType SignalType { get; private set; }
         public bool ValueRange { get; private set; }
         public double MinValue { get; private set; }
         public double MaxValue { get; private set; }
         public double SampleRate { get; private set; }
+
         [MdfVersion(212, null)]
         public TextBlock LongSignalName { get; private set; }
+
         [MdfVersion(300, null)]
         public TextBlock DisplayName { get; private set; }
+
+        /// <summary>Additional byte offset of the signal value within the record (valid since 3.00).</summary>
         [MdfVersion(300, 0)]
-        public UInt16 AdditionalByteOffset { get; private set; }
+        public ushort AdditionalByteOffset { get; private set; }
 
-        
-        private uint m_ptrNextChannelBlock;
-        private uint m_ptrChannelConversionBlock;
-        private uint m_ptrChannelExtensionBlock;
-        private uint m_ptrChannelDependencyBlock;
-        private uint m_ptrChannelComment;
-        private uint m_ptrLongSignalName;
-        private uint m_ptrDisplayName;
-                
-        public ChannelBlock(Mdf mdf)
-          : base(mdf)
+        /// <summary>The long signal name if present, otherwise the short signal name.</summary>
+        public string Name
         {
-            byte[] data = new byte[Size - 4];
-            int read = Mdf.Data.Read(data, 0, data.Length);
-
-            if (read != data.Length)
-              throw new FormatException();
-
-            m_Next = null;
-            ChannelConversion = null;
-            SourceDepending = null;
-            Dependency = null;
-            Comment = null;
-
-            m_ptrNextChannelBlock = BitConverter.ToUInt32(data, 0);
-            m_ptrChannelConversionBlock = BitConverter.ToUInt32(data, 4);
-            m_ptrChannelExtensionBlock = BitConverter.ToUInt32(data, 8);
-            m_ptrChannelDependencyBlock = BitConverter.ToUInt32(data, 12);
-            m_ptrChannelComment = BitConverter.ToUInt32(data, 16);
-            Type = (ChannelType)BitConverter.ToUInt16(data, 20);
-            SignalName = Encoding.GetEncoding(Mdf.IDBlock.CodePage).GetString(data, 22, 32);
-            SignalDescription = Encoding.GetEncoding(Mdf.IDBlock.CodePage).GetString(data, 54, 128);
-            BitOffset = BitConverter.ToUInt16(data, 182);
-            NumberOfBits = BitConverter.ToUInt16(data, 184);
-            SignalType = (SignalType)BitConverter.ToUInt16(data, 186);
-            ValueRange = BitConverter.ToBoolean(data, 188);
-            if (ValueRange)
-            { 
-                MinValue = BitConverter.ToDouble(data, 190);
-                MaxValue = BitConverter.ToDouble(data, 198);
-            }
-            
-            SampleRate = BitConverter.ToDouble(data, 206);
-            m_ptrLongSignalName = BitConverter.ToUInt32(data, 214);
-            m_ptrDisplayName = BitConverter.ToUInt32(data, 218);
-            AdditionalByteOffset = BitConverter.ToUInt16(data, 222);
-
-            if (m_ptrChannelExtensionBlock != 0)
+            get
             {
-              mdf.Data.Position = m_ptrChannelExtensionBlock;
-              SourceDepending = new ChannelExtensionBlock(mdf);
+                string longName = LongSignalName;
+                return string.IsNullOrEmpty(longName) ? SignalName : longName;
             }
+        }
 
+        /// <summary>Total offset of the signal in bits from the start of the record (without record ID).</summary>
+        public long TotalBitOffset
+        {
+            get { return (long)AdditionalByteOffset * 8 + BitOffset; }
+        }
 
+        public ChannelBlock(Mdf mdf)
+            : this(mdf, null)
+        {
+        }
+
+        internal ChannelBlock(Mdf mdf, ChannelGroupBlock channelGroup)
+          : base(mdf, "CN")
+        {
+            ChannelGroup = channelGroup;
+
+            m_ptrNextChannelBlock = Body.UInt32(0);
+            uint ptrChannelConversionBlock = Body.UInt32(4);
+            uint ptrChannelExtensionBlock = Body.UInt32(8);
+            uint ptrChannelDependencyBlock = Body.UInt32(12);
+            uint ptrChannelComment = Body.UInt32(16);
+            Type = (ChannelType)Body.UInt16(20);
+            SignalName = ReadString(22, 32);
+            SignalDescription = ReadString(54, 128);
+            BitOffset = Body.UInt16(182);
+            NumberOfBits = Body.UInt16(184);
+            SignalType = (SignalType)Body.UInt16(186);
+            ValueRange = Body.Bool16(188);
+            MinValue = Body.Double(190);
+            MaxValue = Body.Double(198);
+            SampleRate = Body.Double(206);
+
+            // The following fields do not exist in older versions; the block is then shorter.
+            uint ptrLongSignalName = Body.Has(214, 4) ? Body.UInt32(214) : 0;
+            uint ptrDisplayName = Body.Has(218, 4) ? Body.UInt32(218) : 0;
+            AdditionalByteOffset = Body.Has(222, 2) ? Body.UInt16(222) : (ushort)0;
+
+            Comment = Mdf.ReadLink(ptrChannelComment, m => new TextBlock(m));
+            LongSignalName = Mdf.ReadLink(ptrLongSignalName, m => new TextBlock(m));
+            DisplayName = Mdf.ReadLink(ptrDisplayName, m => new TextBlock(m));
+            ChannelConversion = Mdf.ReadLink(ptrChannelConversionBlock, m => new ChannelConversionBlock(m));
+            SourceDepending = Mdf.ReadLink(ptrChannelExtensionBlock, m => new ChannelExtensionBlock(m));
+            Dependency = Mdf.ReadLink(ptrChannelDependencyBlock, m => new ChannelDependencyBlock(m));
+        }
+
+        public override string ToString()
+        {
+            return Name;
         }
     }
 }

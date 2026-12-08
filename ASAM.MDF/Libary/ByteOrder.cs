@@ -1,9 +1,8 @@
-﻿
 namespace ASAM.MDF.Libary
 {
     public enum ByteOrder
     {
-        LittleEndian,
-        BigEndian,
+        LittleEndian = 0,
+        BigEndian = 1,
     }
 }

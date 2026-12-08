@@ -1,79 +1,62 @@
-﻿using System;
+using System;
 
 namespace ASAM.MDF.Libary
 {
+    /// <summary>
+    /// CGBLOCK: describes one record type of the data block of the parent data group.
+    /// </summary>
     public class ChannelGroupBlock : Block, INext<ChannelGroupBlock>
     {
         private ChannelGroupBlock m_Next;
+        private readonly uint m_ptrNextChannelGroup;
+
         public ChannelGroupBlock Next
         {
-          get
-          {
-            if (m_Next == null && m_ptrNextChannelGroup != 0)
+            get
             {
-              Mdf.Data.Position = m_ptrNextChannelGroup;
-              m_Next = new ChannelGroupBlock(Mdf);
-            }
+                if (m_Next == null && m_ptrNextChannelGroup != 0)
+                    m_Next = Mdf.ReadLink(m_ptrNextChannelGroup, m => new ChannelGroupBlock(m, DataGroup));
 
-            return m_Next;
-          }
+                return m_Next;
+            }
         }
+
+        /// <summary>The parent data group (null if the block was read standalone).</summary>
+        public DataGroupBlock DataGroup { get; private set; }
 
         public ChannelCollection Channels { get; private set; }
         public TextBlock Comment { get; private set; }
-        public UInt16 RecordID { get; private set; }
-        public UInt16 NumChannels { get; private set; }
-        public UInt16 RecordSize { get; private set; }
-        public UInt32 NumRecords { get; private set; }
+        public ushort RecordID { get; private set; }
+        public ushort NumChannels { get; private set; }
+
+        /// <summary>Size of a data record in bytes, without record ID.</summary>
+        public ushort RecordSize { get; private set; }
+        public uint NumRecords { get; private set; }
         public SampleReductionCollection SampleReductions { get; private set; }
 
-        private uint m_ptrNextChannelGroup;
-        private uint m_ptrFirstChannelBlock;
-        private uint m_ptrTextBlock;
-        private uint m_ptrFirstSampleReductionBlock;
-
         public ChannelGroupBlock(Mdf mdf)
-          : base(mdf)
+            : this(mdf, null)
         {
-            byte[] data = new byte[Size - 4];
-            int read = Mdf.Data.Read(data, 0, data.Length);
+        }
 
-            if (read != data.Length)
-              throw new FormatException();
+        internal ChannelGroupBlock(Mdf mdf, DataGroupBlock dataGroup)
+          : base(mdf, "CG")
+        {
+            DataGroup = dataGroup;
 
-            m_Next = null;
-            Channels = null;
-            Comment = null;
-            SampleReductions = null;
+            m_ptrNextChannelGroup = Body.UInt32(0);
+            uint ptrFirstChannelBlock = Body.UInt32(4);
+            uint ptrTextBlock = Body.UInt32(8);
+            RecordID = Body.UInt16(12);
+            NumChannels = Body.UInt16(14);
+            RecordSize = Body.UInt16(16);
+            NumRecords = Body.UInt32(18);
 
-            m_ptrNextChannelGroup = BitConverter.ToUInt32(data, 0);
-            m_ptrFirstChannelBlock = BitConverter.ToUInt32(data, 4);
-            m_ptrTextBlock = BitConverter.ToUInt32(data, 8);
-            RecordID = BitConverter.ToUInt16(data, 12);
-            NumChannels = BitConverter.ToUInt16(data, 14);
-            RecordSize = BitConverter.ToUInt16(data, 16);
-            NumRecords = BitConverter.ToUInt32(data, 18);
-            
-            if(data.Length >= 26)
-                m_ptrFirstSampleReductionBlock = BitConverter.ToUInt32(data, 22);
+            uint ptrFirstSampleReductionBlock = Body.Has(22, 4) ? Body.UInt32(22) : 0;
 
-            if (m_ptrTextBlock != 0)
-            {
-                mdf.Data.Position = m_ptrTextBlock;
-                Comment = new TextBlock(mdf);
-            }
-
-            if (m_ptrFirstChannelBlock != 0)
-            {
-                mdf.Data.Position = m_ptrFirstChannelBlock;
-                Channels = new ChannelCollection(mdf, new ChannelBlock(mdf));
-            }
-
-            //if (m_ptrFirstSampleReductionBlock != 0)
-            //{
-            //    mdf.Data.Position = m_ptrFirstSampleReductionBlock;
-            //    SampleReductions = new SampleReductionCollection(mdf, new SampleReductionBlock(mdf));
-            //}
+            Comment = Mdf.ReadLink(ptrTextBlock, m => new TextBlock(m));
+            Channels = new ChannelCollection(Mdf, Mdf.ReadLink(ptrFirstChannelBlock, m => new ChannelBlock(m, this)));
+            SampleReductions = new SampleReductionCollection(Mdf, Mdf.ReadLink(ptrFirstSampleReductionBlock, m => new SampleReductionBlock(m)));
         }
     }
 }
