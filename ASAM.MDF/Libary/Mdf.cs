@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace ASAM.MDF.Libary
@@ -7,8 +9,11 @@ namespace ASAM.MDF.Libary
     /// <summary>
     /// Entry point for reading an ASAM MDF 3.x file.
     /// </summary>
-    public class Mdf
+    public class Mdf : IMdfFile
     {
+        private readonly bool m_LeaveOpen;
+        private IReadOnlyList<IMdfChannel> m_Channels;
+
         /// <summary>Default code page (Windows-1252) used when the file does not declare one.</summary>
         public const int DefaultCodePage = 1252;
 
@@ -32,6 +37,13 @@ namespace ASAM.MDF.Libary
         internal bool LittleEndian { get { return IDBlock.ByteOrder == ByteOrder.LittleEndian; } }
 
         public Mdf(Stream stream)
+            : this(stream, true)
+        {
+        }
+
+        /// <param name="stream">Readable and seekable stream.</param>
+        /// <param name="leaveOpen">If false, the stream is disposed with this instance.</param>
+        public Mdf(Stream stream, bool leaveOpen)
         {
             if (stream == null)
                 throw new ArgumentNullException(nameof(stream));
@@ -40,6 +52,7 @@ namespace ASAM.MDF.Libary
             if (!stream.CanRead)
                 throw new ArgumentException("The stream must be readable.", nameof(stream));
 
+            m_LeaveOpen = leaveOpen;
             Data = stream;
             Data.Position = 0;
             IDBlock = new IdentificationBlock(this);
@@ -51,6 +64,35 @@ namespace ASAM.MDF.Libary
 
             Seek(64);
             HDBlock = new HeaderBlock(this);
+        }
+
+        ushort IMdfFile.Version => IDBlock.Version;
+        DateTime? IMdfFile.StartTime => HDBlock.StartTime;
+        string IMdfFile.Author => HDBlock.Author;
+        string IMdfFile.Comment => HDBlock.FileComment;
+
+        /// <summary>All channels of all channel groups of all data groups.</summary>
+        public IReadOnlyList<IMdfChannel> Channels
+        {
+            get
+            {
+                if (m_Channels == null)
+                {
+                    m_Channels = HDBlock.DataGroups
+                        .SelectMany(dg => dg.ChannelGroups)
+                        .SelectMany(cg => cg.Channels)
+                        .Cast<IMdfChannel>()
+                        .ToList()
+                        .AsReadOnly();
+                }
+                return m_Channels;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (!m_LeaveOpen)
+                Data.Dispose();
         }
 
         internal static Encoding GetEncoding(int codePage)
