@@ -31,6 +31,26 @@ Targets `netstandard2.0` and `net8.0`.
 * Reading sample data: sorted and unsorted data blocks, bit fields, all integer and IEEE float types, strings, byte arrays
 * All MDF 3 conversions: linear, tabular (with/without interpolation), polynomial, exponential, logarithmic, rational, ASAM-MCD2 text formula, text table, text range table
 
+## Validation with real measurement data
+
+Besides the unit tests with synthetic files, the reader is validated against public files written
+by third-party tools. They are not part of the repository; `tools/sample-data/fetch.sh` downloads
+them from pinned commits (SHA-256 verified):
+
+| File | Format | Source |
+|---|---|---|
+| `test_mdf3.mdf` (176 MB, 183 data groups, 36,424 channels) | MDF 3.10 | [ratal/mdfr](https://github.com/ratal/mdfr) |
+| `ASAP2_Demo_V171.mf4` (Vector CANape, all ASAP2 conversion types) | MDF 4.10 | [danielhrisca/asammdf](https://github.com/danielhrisca/asammdf) |
+| 4 CANedge CAN/LIN logs (finalized and unfinalized) | MDF 4.11 | [CSS-Electronics/api-examples](https://github.com/CSS-Electronics/api-examples) |
+
+```bash
+tools/sample-data/fetch.sh
+MDF_SAMPLE_DATA=sample-data dotnet test
+```
+
+Without the files the `RealData` tests are skipped. The expected values come from the independent
+reference decoders in [`tools/reference`](tools/reference). CI runs these tests in the `real-data` job.
+
 ## Usage
 
 ```csharp
