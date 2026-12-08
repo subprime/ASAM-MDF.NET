@@ -16,7 +16,14 @@ namespace ASAM.MDF.Libary.V4
         public string Comment { get; private set; }
 
         public ulong RecordId { get; private set; }
+        /// <summary>Cycle count as stored in the block (may be 0 in unfinalized files, see <see cref="SampleCount"/>).</summary>
         public ulong CycleCount { get; private set; }
+
+        /// <summary>
+        /// Number of records. Equals <see cref="CycleCount"/> unless the file is unfinalized and its
+        /// cycle counters are marked invalid; the records are then counted.
+        /// </summary>
+        public long SampleCount => Mdf.CycleCountsInvalid ? DataGroup.CountedRecords(RecordId) : (long)CycleCount;
         public ushort Flags { get; private set; }
         public char PathSeparator { get; private set; }
 
@@ -49,7 +56,7 @@ namespace ASAM.MDF.Libary.V4
                 AcquisitionSource = new SourceInformationBlock4(mdf, Link(3));
             Comment = mdf.ReadText(Link(5));
 
-            Channels = mdf.ReadChain(Link(1), a => new ChannelBlock4(mdf, a, this), b => b.NextAddress).AsReadOnly();
+            Channels = mdf.ReadChain(Link(1), a => new ChannelBlock4(mdf, a, this, null), b => b.NextAddress).AsReadOnly();
         }
 
         /// <summary>

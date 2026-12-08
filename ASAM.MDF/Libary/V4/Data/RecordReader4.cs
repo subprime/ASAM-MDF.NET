@@ -16,7 +16,10 @@ namespace ASAM.MDF.Libary.V4.Data
                 yield break;
 
             var reader = new PayloadReader(DataStream4.ReadPayload(mdf, dg.DataAddress));
-            bool limitCount = mdf.IsFinalized;
+            // Cycle counters of unfinalized files may be wrong: read until the end of data instead.
+            // Unfinalized files may also end with a partially written record or padding.
+            bool limitCount = !mdf.CycleCountsInvalid;
+            bool tolerant = !mdf.IsFinalized;
             ulong found = 0;
 
             if (dg.RecordIdSize == 0 && cg.RecordSize == 0 && !cg.IsVlsd)
@@ -36,13 +39,13 @@ namespace ASAM.MDF.Libary.V4.Data
                     byte[] record;
                     if (cg.IsVlsd)
                     {
-                        if (!reader.TryRead(4, out byte[] len))
+                        if (!reader.TryRead(4, out byte[] len, tolerant))
                             yield break;
-                        record = reader.Read(BitConverter.ToInt32(len, 0));
+                        record = reader.Read(BitConverter.ToInt32(len, 0), tolerant, tolerant);
                     }
                     else
                     {
-                        record = reader.Read(cg.RecordSize, allowEnd: true);
+                        record = reader.Read(cg.RecordSize, allowEnd: true, allowPartial: tolerant);
                     }
 
                     if (record == null)
@@ -59,23 +62,31 @@ namespace ASAM.MDF.Libary.V4.Data
 
             while (!limitCount || found < cg.CycleCount)
             {
-                if (!reader.TryRead(dg.RecordIdSize, out byte[] idBytes))
+                if (!reader.TryRead(dg.RecordIdSize, out byte[] idBytes, tolerant))
                     yield break;
 
                 ulong id = ReadId(idBytes);
                 if (!groups.TryGetValue(id, out var group))
+                {
+                    if (tolerant)
+                        yield break; // unwritten (zero filled) area at the end of an unfinalized file
                     throw new FormatException($"Unknown record ID {id} in data group at 0x{dg.Address:X}.");
+                }
 
                 byte[] record;
                 if (group.IsVlsd)
                 {
-                    byte[] len = reader.Read(4);
-                    record = reader.Read((int)BitConverter.ToUInt32(len, 0));
+                    byte[] len = reader.Read(4, tolerant, tolerant);
+                    if (len == null)
+                        yield break;
+                    record = reader.Read((int)BitConverter.ToUInt32(len, 0), tolerant, tolerant);
                 }
                 else
                 {
-                    record = reader.Read(group.RecordSize);
+                    record = reader.Read(group.RecordSize, tolerant, tolerant);
                 }
+                if (record == null)
+                    yield break;
 
                 if (group.Address == cg.Address)
                 {
@@ -83,6 +94,61 @@ namespace ASAM.MDF.Libary.V4.Data
                     yield return record;
                 }
             }
+        }
+
+        /// <summary>Counts the records of all channel groups of a data group in one pass (key: record ID).</summary>
+        public static Dictionary<ulong, long> CountRecords(DataGroupBlock4 dg)
+        {
+            var counts = new Dictionary<ulong, long>();
+            foreach (var group in dg.ChannelGroups)
+                counts[group.RecordId] = 0;
+            if (dg.ChannelGroups.Count == 0)
+                return counts;
+
+            if (dg.RecordIdSize == 0)
+            {
+                var cg = dg.ChannelGroups[0];
+                long n = 0;
+                foreach (var _ in ReadRecords(cg))
+                    n++;
+                counts[cg.RecordId] = n;
+                return counts;
+            }
+
+            var mdf = dg.Mdf;
+            bool tolerant = !mdf.IsFinalized;
+            var groups = new Dictionary<ulong, ChannelGroupBlock4>();
+            foreach (var group in dg.ChannelGroups)
+                groups[group.RecordId] = group;
+
+            var reader = new PayloadReader(DataStream4.ReadPayload(mdf, dg.DataAddress));
+            while (reader.TryRead(dg.RecordIdSize, out byte[] idBytes, tolerant))
+            {
+                ulong id = ReadId(idBytes);
+                if (!groups.TryGetValue(id, out var group))
+                {
+                    if (tolerant)
+                        break;
+                    throw new FormatException($"Unknown record ID {id} in data group at 0x{dg.Address:X}.");
+                }
+
+                long size = group.RecordSize;
+                if (group.IsVlsd)
+                {
+                    byte[] len = reader.Read(4, tolerant, tolerant);
+                    if (len == null)
+                        break;
+                    size = BitConverter.ToUInt32(len, 0);
+                }
+                if (!reader.Skip(size))
+                {
+                    if (tolerant)
+                        break;
+                    throw new FormatException("Unexpected end of record data.");
+                }
+                counts[id]++;
+            }
+            return counts;
         }
 
         private static ulong ReadId(byte[] bytes)
@@ -105,17 +171,38 @@ namespace ASAM.MDF.Libary.V4.Data
                 m_Chunks = chunks.GetEnumerator();
             }
 
-            public bool TryRead(int count, out byte[] result)
+            public bool TryRead(int count, out byte[] result, bool allowPartial = false)
             {
-                result = Read(count, allowEnd: true);
+                result = Read(count, allowEnd: true, allowPartial: allowPartial);
                 return result != null;
+            }
+
+            /// <summary>Skips <paramref name="count"/> bytes; false if the data ends before.</summary>
+            public bool Skip(long count)
+            {
+                while (count > 0)
+                {
+                    if (m_Index >= m_Current.Length)
+                    {
+                        if (!m_Chunks.MoveNext())
+                            return false;
+                        m_Current = m_Chunks.Current;
+                        m_Index = 0;
+                        continue;
+                    }
+                    int n = (int)Math.Min(count, m_Current.Length - m_Index);
+                    m_Index += n;
+                    count -= n;
+                }
+                return true;
             }
 
             /// <summary>
             /// Reads <paramref name="count"/> bytes. At the end of data returns null if
-            /// <paramref name="allowEnd"/> and nothing was read, otherwise throws.
+            /// <paramref name="allowEnd"/> and nothing was read (or <paramref name="allowPartial"/>
+            /// and the data ends within the value), otherwise throws.
             /// </summary>
-            public byte[] Read(int count, bool allowEnd = false)
+            public byte[] Read(int count, bool allowEnd = false, bool allowPartial = false)
             {
                 if (count < 0)
                     throw new FormatException("Negative record length.");
@@ -128,7 +215,7 @@ namespace ASAM.MDF.Libary.V4.Data
                     {
                         if (!m_Chunks.MoveNext())
                         {
-                            if (allowEnd && offset == 0)
+                            if (allowEnd && (offset == 0 || allowPartial))
                                 return null;
                             throw new FormatException("Unexpected end of record data.");
                         }

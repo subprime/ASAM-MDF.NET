@@ -30,6 +30,14 @@ namespace ASAM.MDF.Libary.V4
 
         public HeaderBlock4 Header { get; private set; }
 
+        /// <summary>Unfinalized file whose cycle counters were not updated (standard flag bit 0).</summary>
+        internal bool CycleCountsInvalid => !IsFinalized && (StandardFlags & 0x01) != 0;
+
+        /// <summary>Unfinalized file whose last DT block length was not updated (standard flag bit 2).</summary>
+        internal bool LastDtLengthInvalid => !IsFinalized && (StandardFlags & 0x04) != 0;
+
+        private long? m_LastDtAddress;
+
         public Mdf4(Stream stream, bool leaveOpen = true)
         {
             if (stream == null)
@@ -73,12 +81,68 @@ namespace ASAM.MDF.Libary.V4
                         .SelectMany(dg => dg.ChannelGroups)
                         .Where(cg => !cg.IsVlsd)
                         .SelectMany(cg => cg.Channels)
+                        .SelectMany(Flatten)
                         .Cast<IMdfChannel>()
                         .ToList()
                         .AsReadOnly();
                 }
                 return m_Channels;
             }
+        }
+
+        /// <summary>A channel followed by the members of its structure (CN composition), depth first.</summary>
+        private static IEnumerable<ChannelBlock4> Flatten(ChannelBlock4 channel)
+        {
+            yield return channel;
+            foreach (var component in channel.Components)
+                foreach (var c in Flatten(component))
+                    yield return c;
+        }
+
+        /// <summary>
+        /// Address of the DT block written last (highest address) or 0. In unfinalized files its
+        /// length field may be wrong; its data then extends to the end of the file.
+        /// </summary>
+        internal long LastDataBlockAddress
+        {
+            get
+            {
+                if (m_LastDtAddress == null)
+                {
+                    long last = 0;
+                    foreach (var dg in Header.DataGroups)
+                        last = Math.Max(last, LastDtOf(dg.DataAddress, new HashSet<long>()));
+                    m_LastDtAddress = last;
+                }
+                return m_LastDtAddress.Value;
+            }
+        }
+
+        private long LastDtOf(long address, HashSet<long> visited)
+        {
+            while (address != 0 && visited.Add(address))
+            {
+                switch (PeekIdentifier(address))
+                {
+                    case "DT":
+                        return address;
+                    case "HL":
+                        address = new Data.HeaderListBlock4(this, address).FirstDataListAddress;
+                        break;
+                    case "DL":
+                        {
+                            var list = ReadChain(address, a => new Data.DataListBlock4(this, a), b => b.NextAddress);
+                            long result = 0;
+                            foreach (var dl in list)
+                                foreach (long a in dl.DataAddresses)
+                                    result = Math.Max(result, LastDtOf(a, visited));
+                            return result;
+                        }
+                    default:
+                        return 0;
+                }
+            }
+            return 0;
         }
 
         DateTime? IMdfFile.StartTime => Header.StartTime;

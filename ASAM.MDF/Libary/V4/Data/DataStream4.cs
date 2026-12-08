@@ -38,6 +38,10 @@ namespace ASAM.MDF.Libary.V4.Data
                     {
                         long start = address + Block4.HeaderSize + linkCount * 8;
                         long remaining = length - Block4.HeaderSize - linkCount * 8;
+                        if (id == "DT" && mdf.LastDtLengthInvalid && address == mdf.LastDataBlockAddress)
+                            remaining = mdf.Data.Length - start;
+                        else if (!mdf.IsFinalized && start + remaining > mdf.Data.Length && start <= mdf.Data.Length)
+                            remaining = mdf.Data.Length - start;
                         if (remaining < 0 || start + remaining > mdf.Data.Length)
                             throw new FormatException($"Invalid length of block '##{id}' at 0x{address:X}.");
 

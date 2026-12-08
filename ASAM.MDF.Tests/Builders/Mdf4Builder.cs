@@ -14,7 +14,7 @@ namespace ASAM.MDF.Tests.Builders
         private const int HdSize = 24 + 6 * 8 + 32;
         private readonly MemoryStream m_Stream = new MemoryStream();
 
-        public Mdf4Builder(ushort version = 410, bool finalized = true)
+        public Mdf4Builder(ushort version = 410, bool finalized = true, ushort unfinalizedFlags = 1)
         {
             var id = W()
                 .Str(finalized ? "MDF     " : "UnFinMF ", 8)
@@ -23,7 +23,7 @@ namespace ASAM.MDF.Tests.Builders
                 .Zeros(4)
                 .U16(version)
                 .Zeros(30)
-                .U16(finalized ? (ushort)0 : (ushort)1)
+                .U16(finalized ? (ushort)0 : unfinalizedFlags)
                 .U16(0);
             Append(id.ToArray());
             Append(new byte[HdSize]);
@@ -59,7 +59,8 @@ namespace ASAM.MDF.Tests.Builders
 
         public long AddChannel(string name, byte dataType, uint byteOffset, uint bitCount, byte bitOffset = 0,
             byte channelType = 0, byte syncType = 0, long next = 0, long conversion = 0, long unit = 0,
-            long comment = 0, long signalData = 0, uint flags = 0, uint invalBitPos = 0, long source = 0)
+            long comment = 0, long signalData = 0, uint flags = 0, uint invalBitPos = 0, long source = 0,
+            long composition = 0)
         {
             long nameLink = AddText(name);
             var data = W()
@@ -67,7 +68,7 @@ namespace ASAM.MDF.Tests.Builders
                 .U32(byteOffset).U32(bitCount).U32(flags).U32(invalBitPos)
                 .U8(0).U8(0).U16(0)
                 .F64(0).F64(0).F64(0).F64(0).F64(0).F64(0);
-            return AddBlock("CN", new[] { next, 0, nameLink, source, conversion, signalData, unit, comment }, data.ToArray());
+            return AddBlock("CN", new[] { next, composition, nameLink, source, conversion, signalData, unit, comment }, data.ToArray());
         }
 
         public long AddChannelGroup(long firstChannel, ulong cycles, uint dataBytes, uint invalBytes = 0,

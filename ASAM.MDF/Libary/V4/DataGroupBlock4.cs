@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 
 namespace ASAM.MDF.Libary.V4
@@ -16,6 +17,15 @@ namespace ASAM.MDF.Libary.V4
         public byte RecordIdSize { get; private set; }
 
         public ReadOnlyCollection<ChannelGroupBlock4> ChannelGroups { get; private set; }
+
+        private Dictionary<ulong, long> m_RecordCounts;
+
+        /// <summary>Number of records per record ID, counted from the data.</summary>
+        internal long CountedRecords(ulong recordId)
+        {
+            m_RecordCounts ??= Data.RecordReader4.CountRecords(this);
+            return m_RecordCounts.TryGetValue(recordId, out long n) ? n : 0;
+        }
 
         public DataGroupBlock4(Mdf4 mdf, long address)
             : base(mdf, address, "DG")
