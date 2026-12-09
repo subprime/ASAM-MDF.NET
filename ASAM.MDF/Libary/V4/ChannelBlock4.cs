@@ -52,8 +52,39 @@ namespace ASAM.MDF.Libary.V4
         /// <summary>Members of a structure channel (CN composition), e.g. "CAN_DataFrame.ID".</summary>
         public ReadOnlyCollection<ChannelBlock4> Components { get; private set; }
 
-        /// <summary>Address of a CABLOCK (channel array) composition, or 0. Arrays are not decoded.</summary>
+        /// <summary>Address of a CABLOCK (channel array) composition, or 0.</summary>
         public long ArrayAddress { get; private set; }
+
+        /// <summary>Channel array description if this channel is the template of an array, otherwise null.</summary>
+        public ChannelArrayBlock4 Array { get; private set; }
+
+        private IReadOnlyList<ChannelArrayElement4> m_ArrayElements;
+
+        /// <summary>
+        /// The elements of a channel array ("Name[i][j]") in natural index order (last index changes
+        /// fastest); empty for channels without array.
+        /// </summary>
+        public IReadOnlyList<ChannelArrayElement4> ArrayElements
+        {
+            get
+            {
+                if (m_ArrayElements == null)
+                {
+                    m_ArrayElements = Array == null
+                        ? new List<ChannelArrayElement4>().AsReadOnly()
+                        : Array.Indices().Select(i => new ChannelArrayElement4(this, i)).ToList().AsReadOnly();
+                }
+                return m_ArrayElements;
+            }
+        }
+
+        /// <summary>Returns the array element with the given index per dimension.</summary>
+        public ChannelArrayElement4 GetArrayElement(params long[] index)
+        {
+            if (Array == null)
+                throw new InvalidOperationException($"Channel '{Name}' is not an array.");
+            return new ChannelArrayElement4(this, (long[])index.Clone());
+        }
         public string Name { get; private set; }
         public SourceInformationBlock4 Source { get; private set; }
         public ChannelConversionBlock4 Conversion { get; private set; }
@@ -130,22 +161,31 @@ namespace ASAM.MDF.Libary.V4
                 if (mdf.PeekIdentifier(composition) == "CN")
                     Components = mdf.ReadChain(composition, a => new ChannelBlock4(mdf, a, channelGroup, this), b => b.NextAddress).AsReadOnly();
                 else
+                {
                     ArrayAddress = composition;
+                    if (mdf.PeekIdentifier(composition) == "CA")
+                        Array = new ChannelArrayBlock4(mdf, composition);
+                }
             }
         }
 
         private Data.ChannelDecoder4 CreateDecoder() => new Data.ChannelDecoder4(this);
 
         /// <summary>Raw values: ulong, long, double, string or byte[]; null for invalid samples.</summary>
-        public object[] ReadRaw()
-        {
-            return CreateDecoder().ReadRaw().ToArray();
-        }
+        public object[] ReadRaw() => ReadRaw(CreateDecoder());
 
         /// <summary>Physical values; NaN for invalid samples. Text conversions return the raw value.</summary>
-        public double[] ReadPhysical()
+        public double[] ReadPhysical() => ReadPhysical(CreateDecoder());
+
+        public string[] ReadText() => ReadText(CreateDecoder(), SampleCount);
+
+        internal object[] ReadRaw(Data.ChannelDecoder4 decoder)
         {
-            var decoder = CreateDecoder();
+            return decoder.ReadRaw().ToArray();
+        }
+
+        internal double[] ReadPhysical(Data.ChannelDecoder4 decoder)
+        {
             if (!decoder.IsNumeric)
                 throw new InvalidOperationException($"Channel '{Name}' of type {DataType} is not numeric.");
 
@@ -156,9 +196,8 @@ namespace ASAM.MDF.Libary.V4
                 .ToArray();
         }
 
-        public string[] ReadText()
+        internal string[] ReadText(Data.ChannelDecoder4 decoder, long sampleCount)
         {
-            var decoder = CreateDecoder();
             var conversion = Conversion;
 
             if (decoder.IsString)
@@ -170,7 +209,7 @@ namespace ASAM.MDF.Libary.V4
             }
 
             if (conversion == null || !conversion.IsTextConversion || !decoder.IsNumeric)
-                return new string[SampleCount];
+                return new string[sampleCount];
 
             bool isInteger = decoder.IsInteger;
             return decoder.ReadRaw().Select(v => v == null ? null : conversion.ConvertToText(ToDouble(v), isInteger)).ToArray();
