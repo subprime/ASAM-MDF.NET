@@ -82,7 +82,6 @@ namespace ASAM.MDF.Libary.V4
                         .Where(cg => !cg.IsVlsd)
                         .SelectMany(cg => cg.Channels)
                         .SelectMany(Flatten)
-                        .Cast<IMdfChannel>()
                         .ToList()
                         .AsReadOnly();
                 }
@@ -90,13 +89,19 @@ namespace ASAM.MDF.Libary.V4
             }
         }
 
-        /// <summary>A channel followed by the members of its structure (CN composition), depth first.</summary>
-        private static IEnumerable<ChannelBlock4> Flatten(ChannelBlock4 channel)
+        /// <summary>
+        /// A channel followed by the members of its structure (CN composition), depth first,
+        /// or by the elements of its channel array.
+        /// </summary>
+        private static IEnumerable<IMdfChannel> Flatten(ChannelBlock4 channel)
         {
             yield return channel;
             foreach (var component in channel.Components)
                 foreach (var c in Flatten(component))
                     yield return c;
+            if (channel.Array != null && channel.Array.Storage != ChannelArrayStorage.CgTemplate)
+                foreach (var element in channel.ArrayElements)
+                    yield return element;
         }
 
         /// <summary>
