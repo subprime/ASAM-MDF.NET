@@ -24,9 +24,9 @@ namespace ASAM.MDF.Libary.V4.Data
 
             if (channel.ChannelType == ChannelType4.MaximumLength)
                 throw new NotSupportedException($"Maximum length channel '{channel.Name}' is not supported.");
-            if (m_Type == DataType4.ComplexLE || m_Type == DataType4.ComplexBE)
-                throw new NotSupportedException($"Complex channel '{channel.Name}' is not supported.");
-            if (IsFloat && !IsVirtual && m_Bits != 32 && m_Bits != 64)
+            if (IsComplex && !IsVirtual && m_Bits != 32 && m_Bits != 64 && m_Bits != 128)
+                throw new NotSupportedException($"Complex channel '{channel.Name}' with {m_Bits} bits is not supported.");
+            if (IsFloat && !IsVirtual && m_Bits != 16 && m_Bits != 32 && m_Bits != 64)
                 throw new NotSupportedException($"Floating point channel '{channel.Name}' with {m_Bits} bits is not supported.");
             if (IsInteger && !IsVirtual && !IsVlsd && (m_Bits < 1 || m_Bits > 64))
                 throw new NotSupportedException($"Integer channel '{channel.Name}' with {m_Bits} bits is not supported.");
@@ -39,10 +39,14 @@ namespace ASAM.MDF.Libary.V4.Data
         public bool IsSigned => m_Type == DataType4.IntLE || m_Type == DataType4.IntBE;
         public bool IsInteger => IsSigned || m_Type == DataType4.UIntLE || m_Type == DataType4.UIntBE;
         public bool IsNumeric => IsVirtual || IsInteger || IsFloat;
+
+        /// <summary>Complex number: real part followed by imaginary part, each a float of half the bit count.</summary>
+        public bool IsComplex => m_Type == DataType4.ComplexLE || m_Type == DataType4.ComplexBE;
         public bool IsString => m_Type >= DataType4.StringLatin1 && m_Type <= DataType4.StringUtf16BE;
 
         private bool LittleEndian =>
-            m_Type == DataType4.UIntLE || m_Type == DataType4.IntLE || m_Type == DataType4.FloatLE || m_Type == DataType4.StringUtf16LE;
+            m_Type == DataType4.UIntLE || m_Type == DataType4.IntLE || m_Type == DataType4.FloatLE ||
+            m_Type == DataType4.StringUtf16LE || m_Type == DataType4.ComplexLE;
 
         /// <summary>Reads all values; invalid samples are null.</summary>
         public IEnumerable<object> ReadRaw()
@@ -125,6 +129,13 @@ namespace ASAM.MDF.Libary.V4.Data
 
             if (IsFloat)
                 return BitExtractor.Float(record, byteOffset, bitShift, m_Bits, LittleEndian);
+            if (IsComplex)
+            {
+                int half = m_Bits / 2;
+                return new System.Numerics.Complex(
+                    BitExtractor.Float(record, byteOffset, bitShift, half, LittleEndian),
+                    BitExtractor.Float(record, byteOffset + half / 8, bitShift, half, LittleEndian));
+            }
             if (IsSigned)
                 return BitExtractor.Signed(record, byteOffset, bitShift, m_Bits, LittleEndian);
             if (IsInteger)

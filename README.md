@@ -18,11 +18,12 @@ Targets `netstandard2.0` and `net8.0`.
   logging files; members are listed in `Channels`), unfinalized files ("UnFinMF": records are
   counted and read until the end of data, an open last DT block and a partially written last
   record are tolerated)
-* Data types: unsigned/signed integers (LE/BE, any bit offset), IEEE floats, Latin-1/UTF-8/UTF-16 strings, byte arrays
+* Data types: unsigned/signed integers (LE/BE, any bit offset), IEEE floats (16, 32 and 64 bit),
+  complex numbers (2 x 16/32/64 bit floats, `ChannelBlock4.ReadComplex()`), Latin-1/UTF-8/UTF-16 strings, byte arrays
 * Conversions: 1:1, linear, rational, algebraic, value to value (with/without interpolation),
   value range to value, value to text, value range to text, text to value, text to text, bitfield text table
 * Verified against real CAN/LIN bus logging files of the CSS Electronics CANedge (MDF 4.11, finalized and unfinalized)
-* Not supported: channel arrays (CA), MLSD channels, complex numbers, 4.2 DV/DI column storage
+* Not supported: channel arrays (CA), MLSD channels, 4.2 DV/DI column storage
 
 ### MDF 2.x / 3.x
 

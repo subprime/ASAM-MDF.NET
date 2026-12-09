@@ -36,7 +36,7 @@ namespace ASAM.MDF.Libary
         /// <summary>Number of samples.</summary>
         long SampleCount { get; }
 
-        /// <summary>Raw values (ulong, long, double, string or byte[]).</summary>
+        /// <summary>Raw values (ulong, long, double, string or byte[]; System.Numerics.Complex for MDF 4 complex channels).</summary>
         object[] ReadRaw();
 
         /// <summary>Physical values. Raw values are returned for text conversions. Throws for non numeric channels.</summary>

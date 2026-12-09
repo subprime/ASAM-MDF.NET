@@ -133,7 +133,7 @@ namespace ASAM.MDF.Libary.V4
 
         private Data.ChannelDecoder4 CreateDecoder() => new Data.ChannelDecoder4(this);
 
-        /// <summary>Raw values: ulong, long, double, string or byte[]; null for invalid samples.</summary>
+        /// <summary>Raw values: ulong, long, double, Complex, string or byte[]; null for invalid samples.</summary>
         public object[] ReadRaw()
         {
             return CreateDecoder().ReadRaw().ToArray();
@@ -144,12 +144,37 @@ namespace ASAM.MDF.Libary.V4
         {
             var decoder = CreateDecoder();
             if (!decoder.IsNumeric)
-                throw new InvalidOperationException($"Channel '{Name}' of type {DataType} is not numeric.");
+                throw new InvalidOperationException(decoder.IsComplex
+                    ? $"Channel '{Name}' is complex; use ReadComplex()."
+                    : $"Channel '{Name}' of type {DataType} is not numeric.");
 
             var conversion = Conversion;
             bool convert = conversion != null && !conversion.IsTextConversion;
             return decoder.ReadRaw()
                 .Select(v => v == null ? double.NaN : convert ? conversion.Convert(ToDouble(v)) : ToDouble(v))
+                .ToArray();
+        }
+
+        /// <summary>
+        /// Values of a complex channel (data types 15/16); invalid samples are NaN. A numeric
+        /// conversion is applied to the real and the imaginary part separately.
+        /// </summary>
+        public System.Numerics.Complex[] ReadComplex()
+        {
+            var decoder = CreateDecoder();
+            if (!decoder.IsComplex)
+                throw new InvalidOperationException($"Channel '{Name}' of type {DataType} is not complex.");
+
+            var conversion = Conversion;
+            bool convert = conversion != null && !conversion.IsTextConversion;
+            return decoder.ReadRaw()
+                .Select(v =>
+                {
+                    if (v == null)
+                        return new System.Numerics.Complex(double.NaN, double.NaN);
+                    var c = (System.Numerics.Complex)v;
+                    return convert ? new System.Numerics.Complex(conversion.Convert(c.Real), conversion.Convert(c.Imaginary)) : c;
+                })
                 .ToArray();
         }
 
