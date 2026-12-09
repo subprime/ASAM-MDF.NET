@@ -15,10 +15,30 @@ namespace ASAM.MDF.Libary.V4.Data
         private readonly ChannelBlock4 m_Channel;
         private readonly DataType4 m_Type;
         private readonly int m_Bits;
+        private readonly long m_ByteOffset;
+        private readonly long m_InvalidationBitPosition;
+        private readonly Func<IEnumerable<byte[]>> m_Records;
 
         public ChannelDecoder4(ChannelBlock4 channel)
+            : this(channel, channel.ByteOffset, channel.InvalidationBitPosition, channel.ChannelGroup.ReadRecords)
         {
+        }
+
+        /// <summary>
+        /// Decoder with explicit byte offset, invalidation bit position and record source
+        /// (used for the elements of channel arrays).
+        /// </summary>
+        public ChannelDecoder4(ChannelBlock4 channel, long byteOffset, long invalidationBitPosition, Func<IEnumerable<byte[]>> records)
+        {
+            if (byteOffset < 0 || byteOffset > int.MaxValue)
+                throw new FormatException($"Invalid byte offset {byteOffset} of channel '{channel.Name}'.");
+            if (invalidationBitPosition < 0)
+                throw new FormatException($"Invalid invalidation bit position {invalidationBitPosition} of channel '{channel.Name}'.");
+
             m_Channel = channel;
+            m_ByteOffset = byteOffset;
+            m_InvalidationBitPosition = invalidationBitPosition;
+            m_Records = records;
             m_Type = channel.DataType;
             m_Bits = (int)channel.BitCount;
 
@@ -48,8 +68,8 @@ namespace ASAM.MDF.Libary.V4.Data
         public IEnumerable<object> ReadRaw()
         {
             var cg = m_Channel.ChannelGroup;
-            uint invalBytePos = cg.DataBytes + (m_Channel.InvalidationBitPosition >> 3);
-            int invalBit = (int)(m_Channel.InvalidationBitPosition & 7);
+            long invalBytePos = cg.DataBytes + (m_InvalidationBitPosition >> 3);
+            int invalBit = (int)(m_InvalidationBitPosition & 7);
 
             IEnumerator<byte[]> vlsdValues = null;
             byte[] signalData = null;
@@ -57,7 +77,7 @@ namespace ASAM.MDF.Libary.V4.Data
                 PrepareVlsd(out vlsdValues, out signalData);
 
             ulong index = 0;
-            foreach (var record in cg.ReadRecords())
+            foreach (var record in m_Records())
             {
                 object value;
                 if (IsVirtual)
@@ -104,7 +124,7 @@ namespace ASAM.MDF.Libary.V4.Data
             if (signalData == null)
                 return null;
 
-            ulong offset = BitExtractor.Unsigned(record, (int)m_Channel.ByteOffset, m_Channel.BitOffset,
+            ulong offset = BitExtractor.Unsigned(record, (int)m_ByteOffset, m_Channel.BitOffset,
                 Math.Min(64, Math.Max(1, m_Bits)), true);
             if (offset + 4 > (ulong)signalData.Length)
                 throw new FormatException($"VLSD offset {offset} of channel '{m_Channel.Name}' outside signal data.");
@@ -120,7 +140,7 @@ namespace ASAM.MDF.Libary.V4.Data
 
         private object Decode(byte[] record)
         {
-            int byteOffset = (int)m_Channel.ByteOffset;
+            int byteOffset = (int)m_ByteOffset;
             int bitShift = m_Channel.BitOffset;
 
             if (IsFloat)
