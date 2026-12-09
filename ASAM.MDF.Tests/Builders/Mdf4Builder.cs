@@ -89,10 +89,13 @@ namespace ASAM.MDF.Tests.Builders
         }
 
         public long AddChannelGroup(long firstChannel, ulong cycles, uint dataBytes, uint invalBytes = 0,
-            ulong recordId = 0, long next = 0, ushort flags = 0, long acqName = 0, long comment = 0)
+            ulong recordId = 0, long next = 0, ushort flags = 0, long acqName = 0, long comment = 0, long remoteMaster = 0)
         {
             var data = W().U64(recordId).U64(cycles).U16(flags).U16(0).Zeros(4).U32(dataBytes).U32(invalBytes);
-            return AddBlock("CG", new[] { next, firstChannel, acqName, 0, 0, comment }, data.ToArray());
+            var links = remoteMaster != 0
+                ? new[] { next, firstChannel, acqName, 0, 0, comment, remoteMaster }
+                : new[] { next, firstChannel, acqName, 0, 0, comment };
+            return AddBlock("CG", links, data.ToArray());
         }
 
         /// <summary>VLSD channel group: data bytes + inval bytes form the 64 bit total length.</summary>
@@ -122,6 +125,28 @@ namespace ASAM.MDF.Tests.Builders
         }
 
         public long AddDT(byte[] data) => AddBlock("DT", null, data);
+
+        public long AddDV(byte[] data) => AddBlock("DV", null, data);
+
+        public long AddDI(byte[] data) => AddBlock("DI", null, data);
+
+        /// <summary>LDBLOCK with values (DV) and optional invalidation (DI) blocks.</summary>
+        public long AddLD(long[] values, long[] inval = null, ulong equalSampleCount = 0, long next = 0)
+        {
+            uint flags = (inval != null ? 1u << 31 : 0) | (equalSampleCount > 0 ? 1u : 0);
+            var links = new long[1 + values.Length + (inval?.Length ?? 0)];
+            links[0] = next;
+            Array.Copy(values, 0, links, 1, values.Length);
+            if (inval != null)
+                Array.Copy(inval, 0, links, 1 + values.Length, inval.Length);
+            var data = W().U32(flags).U32((uint)values.Length);
+            if (equalSampleCount > 0)
+                data.U64(equalSampleCount);
+            else
+                foreach (var _ in values)
+                    data.U64(0); // sample offsets (not used by the reader)
+            return AddBlock("LD", links, data.ToArray());
+        }
 
         public long AddSD(params byte[][] values)
         {

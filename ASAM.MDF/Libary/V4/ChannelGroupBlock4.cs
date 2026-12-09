@@ -37,8 +37,24 @@ namespace ASAM.MDF.Libary.V4
         /// <summary>Total size of a record without record ID.</summary>
         public int RecordSize => (int)(DataBytes + InvalidationBytes);
 
-        /// <summary>The master channel of this group, or null.</summary>
-        public ChannelBlock4 MasterChannel => Channels.FirstOrDefault(c => c.IsMaster);
+        /// <summary>True if the master channel is in another channel group (MDF 4.2, flags bit 3).</summary>
+        public bool HasRemoteMaster => (Flags & 0x08) != 0 && Link(6) != 0;
+
+        /// <summary>The channel group holding the master channel of this group (MDF 4.2 remote master), or null.</summary>
+        public ChannelGroupBlock4 RemoteMasterGroup
+        {
+            get
+            {
+                if (!HasRemoteMaster)
+                    return null;
+                long address = Link(6);
+                return Mdf.Header.DataGroups.SelectMany(dg => dg.ChannelGroups).FirstOrDefault(cg => cg.Address == address)
+                    ?? throw new System.FormatException($"Remote master channel group 0x{address:X} of channel group 0x{Address:X} not found.");
+            }
+        }
+
+        /// <summary>The master channel of this group (or of its remote master group), or null.</summary>
+        public ChannelBlock4 MasterChannel => Channels.FirstOrDefault(c => c.IsMaster) ?? RemoteMasterGroup?.Channels.FirstOrDefault(c => c.IsMaster);
 
         public ChannelGroupBlock4(Mdf4 mdf, long address, DataGroupBlock4 dataGroup)
             : base(mdf, address, "CG")

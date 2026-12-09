@@ -27,7 +27,9 @@ Targets `netstandard2.0` and `net8.0`.
 * Channel arrays (CA): CN template and DG template storage, any number of dimensions, row or
   column oriented layout, fixed axes and axis conversions; the elements (`Map[i][j]`) are listed in
   `Channels` after the template channel (`ChannelBlock4.ArrayElements`, `GetArrayElement`)
-* Not supported: CG template channel arrays, 4.2 DV/DI column storage
+* MDF 4.2 column oriented storage: DV/DI blocks (also compressed in DZ), LD lists (also behind HL),
+  remote master channel groups (`ChannelGroupBlock4.RemoteMasterGroup`)
+* Not supported: CG template channel arrays
 
 ### MDF 2.x / 3.x
 
