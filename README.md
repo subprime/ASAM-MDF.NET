@@ -22,7 +22,9 @@ Targets `netstandard2.0` and `net8.0`.
 * Conversions: 1:1, linear, rational, algebraic, value to value (with/without interpolation),
   value range to value, value to text, value range to text, text to value, text to text, bitfield text table
 * Verified against real CAN/LIN bus logging files of the CSS Electronics CANedge (MDF 4.11, finalized and unfinalized)
-* Not supported: channel arrays (CA), MLSD channels, complex numbers, 4.2 DV/DI column storage
+* MDF 4.2 column oriented storage: DV/DI blocks (also compressed in DZ), LD lists (also behind HL),
+  remote master channel groups (`ChannelGroupBlock4.RemoteMasterGroup`)
+* Not supported: channel arrays (CA), MLSD channels, complex numbers
 
 ### MDF 2.x / 3.x
 

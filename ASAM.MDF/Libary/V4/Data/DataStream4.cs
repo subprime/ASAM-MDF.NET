@@ -35,6 +35,7 @@ namespace ASAM.MDF.Libary.V4.Data
                 case "SD":
                 case "RD":
                 case "DV":
+                case "DI":
                     {
                         long start = address + Block4.HeaderSize + linkCount * 8;
                         long remaining = length - Block4.HeaderSize - linkCount * 8;
@@ -80,9 +81,66 @@ namespace ASAM.MDF.Libary.V4.Data
                         break;
                     }
 
+                case "LD":
+                    {
+                        // Column oriented storage (MDF 4.2): the values (DV) of all list blocks.
+                        var ldList = mdf.ReadChain(address, a => new ListDataBlock4(mdf, a), b => b.NextAddress);
+                        foreach (var ld in ldList)
+                            foreach (long dataAddress in ld.DataAddresses)
+                                foreach (var chunk in ReadPayload(mdf, dataAddress, visited))
+                                    yield return chunk;
+                        break;
+                    }
+
                 default:
                     throw new NotSupportedException($"Data block type '##{id}' at 0x{address:X} is not supported.");
             }
+        }
+
+        /// <summary>
+        /// True if the data at <paramref name="address"/> is stored column oriented (MDF 4.2):
+        /// DV blocks with the values only, invalidation bytes in separate DI blocks.
+        /// </summary>
+        public static bool IsColumnOriented(Mdf4 mdf, long address)
+        {
+            var visited = new HashSet<long>();
+            while (address != 0 && visited.Add(address))
+            {
+                switch (mdf.PeekIdentifier(address))
+                {
+                    case "DV":
+                    case "LD":
+                        return true;
+                    case "DZ":
+                        return new CompressedBlock4(mdf, address).OriginalBlockType == "DV";
+                    case "HL":
+                        address = new HeaderListBlock4(mdf, address).FirstDataListAddress;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Yields the invalidation bytes (DI blocks) of column oriented data. Without DI blocks
+        /// (a plain DV block or an LD list without invalidation data) nothing is returned.
+        /// </summary>
+        public static IEnumerable<byte[]> ReadInvalidationPayload(Mdf4 mdf, long address)
+        {
+            var visited = new HashSet<long>();
+            while (address != 0 && visited.Add(address) && mdf.PeekIdentifier(address) == "HL")
+                address = new HeaderListBlock4(mdf, address).FirstDataListAddress;
+
+            if (address == 0 || mdf.PeekIdentifier(address) != "LD")
+                yield break;
+
+            var ldList = mdf.ReadChain(address, a => new ListDataBlock4(mdf, a), b => b.NextAddress);
+            foreach (var ld in ldList)
+                foreach (long invalAddress in ld.InvalidationAddresses)
+                    foreach (var chunk in ReadPayload(mdf, invalAddress, visited))
+                        yield return chunk;
         }
 
         /// <summary>Reads the complete payload into one array.</summary>
@@ -219,6 +277,61 @@ namespace ASAM.MDF.Libary.V4.Data
         {
             Flags = Body.UInt16(0);
             ZipType = Body.Byte(2);
+        }
+    }
+
+    /// <summary>
+    /// LDBLOCK (MDF 4.2): list of DV blocks with the values and, optionally, DI blocks with the
+    /// invalidation bytes of column oriented data.
+    /// </summary>
+    public class ListDataBlock4 : Block4
+    {
+        public const uint FlagEqualSampleCount = 1u << 0;
+        public const uint FlagTimeValues = 1u << 1;
+        public const uint FlagAngleValues = 1u << 2;
+        public const uint FlagDistanceValues = 1u << 3;
+        public const uint FlagInvalidationData = 1u << 31;
+
+        internal long NextAddress => Link(0);
+        public uint Flags { get; private set; }
+        public uint Count { get; private set; }
+
+        /// <summary>Number of samples per data block (with <see cref="FlagEqualSampleCount"/>), otherwise 0.</summary>
+        public ulong EqualSampleCount { get; private set; }
+
+        public bool HasInvalidationData => (Flags & FlagInvalidationData) != 0;
+
+        public IEnumerable<long> DataAddresses
+        {
+            get
+            {
+                for (int i = 0; i < Count; i++)
+                    yield return Link(1 + i);
+            }
+        }
+
+        /// <summary>DI blocks (one per data block), empty without invalidation data.</summary>
+        public IEnumerable<long> InvalidationAddresses
+        {
+            get
+            {
+                if (!HasInvalidationData)
+                    yield break;
+                for (int i = 0; i < Count; i++)
+                    yield return Link(1 + (int)Count + i);
+            }
+        }
+
+        public ListDataBlock4(Mdf4 mdf, long address)
+            : base(mdf, address, "LD")
+        {
+            Flags = Body.UInt32(0);
+            Count = Body.UInt32(4);
+            long needed = 1 + (long)Count * (HasInvalidationData ? 2 : 1);
+            if (needed > Links.Length)
+                throw new FormatException($"LD block at 0x{address:X} declares {Count} blocks but has {Links.Length - 1} links.");
+            if ((Flags & FlagEqualSampleCount) != 0)
+                EqualSampleCount = Body.UInt64(8);
         }
     }
 }

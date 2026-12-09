@@ -15,6 +15,13 @@ namespace ASAM.MDF.Libary.V4.Data
             if (dg.DataAddress == 0)
                 yield break;
 
+            if (dg.RecordIdSize == 0 && DataStream4.IsColumnOriented(mdf, dg.DataAddress))
+            {
+                foreach (var record in ReadColumnOriented(cg))
+                    yield return record;
+                yield break;
+            }
+
             var reader = new PayloadReader(DataStream4.ReadPayload(mdf, dg.DataAddress));
             // Cycle counters of unfinalized files may be wrong: read until the end of data instead.
             // Unfinalized files may also end with a partially written record or padding.
@@ -93,6 +100,42 @@ namespace ASAM.MDF.Libary.V4.Data
                     found++;
                     yield return record;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Column oriented storage (MDF 4.2): values from DV blocks (data bytes only) combined with the
+        /// invalidation bytes from the DI blocks into records of the usual layout.
+        /// </summary>
+        private static IEnumerable<byte[]> ReadColumnOriented(ChannelGroupBlock4 cg)
+        {
+            var mdf = cg.Mdf;
+            long address = cg.DataGroup.DataAddress;
+            var values = new PayloadReader(DataStream4.ReadPayload(mdf, address));
+            var inval = cg.InvalidationBytes > 0 ? new PayloadReader(DataStream4.ReadInvalidationPayload(mdf, address)) : null;
+            bool limitCount = !mdf.CycleCountsInvalid;
+            bool tolerant = !mdf.IsFinalized;
+            int dataBytes = (int)cg.DataBytes;
+            int invalBytes = (int)cg.InvalidationBytes;
+            bool haveInval = true;
+
+            for (ulong n = 0; !limitCount || n < cg.CycleCount; n++)
+            {
+                byte[] data = values.Read(dataBytes, allowEnd: true, allowPartial: tolerant);
+                if (data == null)
+                    yield break;
+
+                var record = new byte[dataBytes + invalBytes];
+                Buffer.BlockCopy(data, 0, record, 0, dataBytes);
+                if (inval != null && haveInval)
+                {
+                    byte[] bits = inval.Read(invalBytes, allowEnd: true);
+                    if (bits == null)
+                        haveInval = false; // no (more) DI data: samples are valid
+                    else
+                        Buffer.BlockCopy(bits, 0, record, dataBytes, invalBytes);
+                }
+                yield return record;
             }
         }
 
