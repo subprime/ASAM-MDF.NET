@@ -56,11 +56,27 @@ namespace ASAM.MDF.Libary.Data
             if (littleEndian != BitConverter.IsLittleEndian)
                 Array.Reverse(bytes);
 
+            if (bits == 16)
+                return HalfToDouble(BitConverter.ToUInt16(bytes, 0));
             if (bits == 32)
                 return BitConverter.ToSingle(bytes, 0);
             if (bits == 64)
                 return BitConverter.ToDouble(bytes, 0);
             throw new NotSupportedException($"Floating point values with {bits} bits are not supported.");
+        }
+
+        /// <summary>Converts an IEEE 754 half precision (binary16) value.</summary>
+        public static double HalfToDouble(ushort half)
+        {
+            int sign = (half >> 15) != 0 ? -1 : 1;
+            int exponent = (half >> 10) & 0x1F;
+            int mantissa = half & 0x3FF;
+
+            if (exponent == 0)
+                return sign * mantissa * Math.Pow(2, -24); // zero and subnormal numbers
+            if (exponent == 0x1F)
+                return mantissa == 0 ? sign * double.PositiveInfinity : double.NaN;
+            return sign * (1 + mantissa / 1024.0) * Math.Pow(2, exponent - 15);
         }
     }
 }
