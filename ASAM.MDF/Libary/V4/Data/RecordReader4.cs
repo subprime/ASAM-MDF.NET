@@ -10,19 +10,28 @@ namespace ASAM.MDF.Libary.V4.Data
     {
         public static IEnumerable<byte[]> ReadRecords(ChannelGroupBlock4 cg)
         {
+            return ReadRecords(cg, cg.DataGroup.DataAddress, cg.CycleCount);
+        }
+
+        /// <summary>
+        /// Reads the records of <paramref name="cg"/> from the data at <paramref name="dataAddress"/>
+        /// (the data group's data, or the data block of a "DG template" channel array element).
+        /// </summary>
+        public static IEnumerable<byte[]> ReadRecords(ChannelGroupBlock4 cg, long dataAddress, ulong cycleCount)
+        {
             var dg = cg.DataGroup;
             var mdf = cg.Mdf;
-            if (dg.DataAddress == 0)
+            if (dataAddress == 0)
                 yield break;
 
-            if (dg.RecordIdSize == 0 && DataStream4.IsColumnOriented(mdf, dg.DataAddress))
+            if (dg.RecordIdSize == 0 && DataStream4.IsColumnOriented(mdf, dataAddress))
             {
-                foreach (var record in ReadColumnOriented(cg))
+                foreach (var record in ReadColumnOriented(cg, dataAddress, cycleCount))
                     yield return record;
                 yield break;
             }
 
-            var reader = new PayloadReader(DataStream4.ReadPayload(mdf, dg.DataAddress));
+            var reader = new PayloadReader(DataStream4.ReadPayload(mdf, dataAddress));
             // Cycle counters of unfinalized files may be wrong: read until the end of data instead.
             // Unfinalized files may also end with a partially written record or padding.
             bool limitCount = !mdf.CycleCountsInvalid;
@@ -31,7 +40,7 @@ namespace ASAM.MDF.Libary.V4.Data
 
             if (dg.RecordIdSize == 0 && cg.RecordSize == 0 && !cg.IsVlsd)
             {
-                for (ulong i = 0; i < cg.CycleCount; i++)
+                for (ulong i = 0; i < cycleCount; i++)
                     yield return new byte[0];
                 yield break;
             }
@@ -41,7 +50,7 @@ namespace ASAM.MDF.Libary.V4.Data
                 if (dg.ChannelGroups.Count > 1)
                     throw new FormatException("Sorted data group with multiple channel groups.");
 
-                while (!limitCount || found < cg.CycleCount)
+                while (!limitCount || found < cycleCount)
                 {
                     byte[] record;
                     if (cg.IsVlsd)
@@ -67,7 +76,7 @@ namespace ASAM.MDF.Libary.V4.Data
             foreach (var group in dg.ChannelGroups)
                 groups[group.RecordId] = group;
 
-            while (!limitCount || found < cg.CycleCount)
+            while (!limitCount || found < cycleCount)
             {
                 if (!reader.TryRead(dg.RecordIdSize, out byte[] idBytes, tolerant))
                     yield break;
@@ -107,10 +116,9 @@ namespace ASAM.MDF.Libary.V4.Data
         /// Column oriented storage (MDF 4.2): values from DV blocks (data bytes only) combined with the
         /// invalidation bytes from the DI blocks into records of the usual layout.
         /// </summary>
-        private static IEnumerable<byte[]> ReadColumnOriented(ChannelGroupBlock4 cg)
+        private static IEnumerable<byte[]> ReadColumnOriented(ChannelGroupBlock4 cg, long address, ulong cycleCount)
         {
             var mdf = cg.Mdf;
-            long address = cg.DataGroup.DataAddress;
             var values = new PayloadReader(DataStream4.ReadPayload(mdf, address));
             var inval = cg.InvalidationBytes > 0 ? new PayloadReader(DataStream4.ReadInvalidationPayload(mdf, address)) : null;
             bool limitCount = !mdf.CycleCountsInvalid;
@@ -119,7 +127,7 @@ namespace ASAM.MDF.Libary.V4.Data
             int invalBytes = (int)cg.InvalidationBytes;
             bool haveInval = true;
 
-            for (ulong n = 0; !limitCount || n < cg.CycleCount; n++)
+            for (ulong n = 0; !limitCount || n < cycleCount; n++)
             {
                 byte[] data = values.Read(dataBytes, allowEnd: true, allowPartial: tolerant);
                 if (data == null)

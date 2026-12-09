@@ -71,6 +71,23 @@ namespace ASAM.MDF.Tests.Builders
             return AddBlock("CN", new[] { next, composition, nameLink, source, conversion, signalData, unit, comment }, data.ToArray());
         }
 
+        /// <summary>CABLOCK; <paramref name="links"/> are all links after the composition link.</summary>
+        public long AddChannelArray(long[] dims, byte storage = 0, uint flags = 0, int byteOffsetBase = 0,
+            uint invalBitBase = 0, double[] axisValues = null, ulong[] cycleCounts = null, long[] links = null, byte type = 0)
+        {
+            var data = W().U8(type).U8(storage).U16((ushort)dims.Length).U32(flags).I32(byteOffsetBase).U32(invalBitBase);
+            foreach (var d in dims)
+                data.U64((ulong)d);
+            foreach (var v in axisValues ?? new double[0])
+                data.F64(v);
+            foreach (var c in cycleCounts ?? new ulong[0])
+                data.U64(c);
+            var all = new long[1 + (links?.Length ?? 0)];
+            if (links != null)
+                Array.Copy(links, 0, all, 1, links.Length);
+            return AddBlock("CA", all, data.ToArray());
+        }
+
         public long AddChannelGroup(long firstChannel, ulong cycles, uint dataBytes, uint invalBytes = 0,
             ulong recordId = 0, long next = 0, ushort flags = 0, long acqName = 0, long comment = 0, long remoteMaster = 0)
         {
