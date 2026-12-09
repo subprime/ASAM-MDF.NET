@@ -90,7 +90,10 @@ namespace ASAM.MDF.Libary.V4
         public ChannelConversionBlock4 Conversion { get; private set; }
         public string Comment { get; private set; }
 
-        /// <summary>Address of the signal data (SD, DZ, DL, HL or VLSD CG) for VLSD channels.</summary>
+        /// <summary>
+        /// Address of the signal data (SD, DZ, DL, HL or VLSD CG) for VLSD channels, or of the size
+        /// channel (CN) for maximum length (MLSD) channels.
+        /// </summary>
         public long SignalDataAddress => Link(5);
 
         public ChannelType4 ChannelType { get; private set; }

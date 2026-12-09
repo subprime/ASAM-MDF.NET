@@ -22,10 +22,11 @@ Targets `netstandard2.0` and `net8.0`.
 * Conversions: 1:1, linear, rational, algebraic, value to value (with/without interpolation),
   value range to value, value to text, value range to text, text to value, text to text, bitfield text table
 * Verified against real CAN/LIN bus logging files of the CSS Electronics CANedge (MDF 4.11, finalized and unfinalized)
+* Maximum length (MLSD) channels: strings and byte arrays whose length is given by a size channel
 * Channel arrays (CA): CN template and DG template storage, any number of dimensions, row or
   column oriented layout, fixed axes and axis conversions; the elements (`Map[i][j]`) are listed in
   `Channels` after the template channel (`ChannelBlock4.ArrayElements`, `GetArrayElement`)
-* Not supported: CG template channel arrays, MLSD channels, complex numbers, 4.2 DV/DI column storage
+* Not supported: CG template channel arrays, complex numbers, 4.2 DV/DI column storage
 
 ### MDF 2.x / 3.x
 

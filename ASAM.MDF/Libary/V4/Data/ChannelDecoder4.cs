@@ -15,6 +15,7 @@ namespace ASAM.MDF.Libary.V4.Data
         private readonly ChannelBlock4 m_Channel;
         private readonly DataType4 m_Type;
         private readonly int m_Bits;
+        private readonly ChannelDecoder4 m_SizeDecoder;
         private readonly long m_ByteOffset;
         private readonly long m_InvalidationBitPosition;
         private readonly Func<IEnumerable<byte[]>> m_Records;
@@ -43,7 +44,7 @@ namespace ASAM.MDF.Libary.V4.Data
             m_Bits = (int)channel.BitCount;
 
             if (channel.ChannelType == ChannelType4.MaximumLength)
-                throw new NotSupportedException($"Maximum length channel '{channel.Name}' is not supported.");
+                m_SizeDecoder = CreateSizeDecoder(channel);
             if (m_Type == DataType4.ComplexLE || m_Type == DataType4.ComplexBE)
                 throw new NotSupportedException($"Complex channel '{channel.Name}' is not supported.");
             if (IsFloat && !IsVirtual && m_Bits != 32 && m_Bits != 64)
@@ -54,6 +55,26 @@ namespace ASAM.MDF.Libary.V4.Data
 
         private bool IsVirtual => m_Channel.ChannelType == ChannelType4.VirtualMaster || m_Channel.ChannelType == ChannelType4.VirtualData;
         private bool IsVlsd => m_Channel.ChannelType == ChannelType4.VariableLength;
+        private bool IsMlsd => m_Channel.ChannelType == ChannelType4.MaximumLength;
+
+        /// <summary>
+        /// Maximum length signal data (MLSD): the value occupies up to cn_bit_count bits of the record;
+        /// its actual length in bytes is the value of the size channel referenced by cn_data.
+        /// </summary>
+        private static ChannelDecoder4 CreateSizeDecoder(ChannelBlock4 channel)
+        {
+            long address = channel.SignalDataAddress;
+            if (address == 0)
+                throw new FormatException($"Maximum length channel '{channel.Name}' has no size channel.");
+
+            var cg = channel.ChannelGroup;
+            var size = cg.Channels.FirstOrDefault(c => c.Address == address)
+                ?? new ChannelBlock4(channel.Mdf, address, cg);
+            var decoder = new ChannelDecoder4(size);
+            if (!decoder.IsInteger)
+                throw new FormatException($"Size channel '{size.Name}' of maximum length channel '{channel.Name}' is not an integer channel.");
+            return decoder;
+        }
 
         public bool IsFloat => m_Type == DataType4.FloatLE || m_Type == DataType4.FloatBE;
         public bool IsSigned => m_Type == DataType4.IntLE || m_Type == DataType4.IntBE;
@@ -84,6 +105,8 @@ namespace ASAM.MDF.Libary.V4.Data
                     value = index;
                 else if (IsVlsd)
                     value = DecodeBytes(NextVlsdValue(record, vlsdValues, signalData));
+                else if (IsMlsd)
+                    value = DecodeBytes(MlsdValue(record));
                 else
                     value = Decode(record);
 
@@ -138,7 +161,22 @@ namespace ASAM.MDF.Libary.V4.Data
             return value;
         }
 
-        private object Decode(byte[] record)
+        private byte[] MlsdValue(byte[] record)
+        {
+            object size = m_SizeDecoder.Decode(record);
+            long length = size is long l ? l : (long)Math.Min((ulong)size, int.MaxValue);
+            long max = m_Bits / 8;
+            if (length < 0 || length > max)
+                throw new FormatException($"Size {length} of maximum length channel '{m_Channel.Name}' exceeds its maximum of {max} bytes.");
+            if (m_ByteOffset + length > record.Length)
+                throw new FormatException($"Signal '{m_Channel.Name}' exceeds record size {record.Length}.");
+
+            var bytes = new byte[length];
+            Buffer.BlockCopy(record, (int)m_ByteOffset, bytes, 0, (int)length);
+            return bytes;
+        }
+
+        internal object Decode(byte[] record)
         {
             int byteOffset = (int)m_ByteOffset;
             int bitShift = m_Channel.BitOffset;
